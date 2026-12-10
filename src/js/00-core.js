@@ -2,9 +2,10 @@
 // ============================================================
 //  Sykhai Editor — core: state, helpers, undo, factories
 // ============================================================
-// APP_VERSION  : 2.05
-// APP_VERSION_PREV : 2.04
-// APP_VERSION_PREV_OLDER : 2.03
+// APP_VERSION  : 2.06
+// APP_VERSION_PREV : 2.05
+// APP_VERSION_PREV_OLDER : 2.04
+// 2.06 : AI keys (Claude / Gemini) follow the shop server (Tar 2026-12-10: opening the server's own address http://192.168.68.50:8787 showed empty keys, because keys are kept per browser address). Settings -> Save also sends the keys to the shop server (stored in its transcript store under '~sk-keys', so server.js needs no change); the first time a device connects to the server (once per session) it fills in the keys it is missing from there, and sends up keys that only exist here. Anyone with the server password can use those keys.
 // 2.05 : 🥦 the new ingredient pictures take the place of the OLD ones (Tar 2026-11-26: 'the new pictures do not go in the old order/position, and have only the picture without the spoken name'). For each ingredient the old picture (emoji sticker or small loose picture overlapping its time, nearest to when it is said) is found; the new PNG is put at the same centre, same size, same start/duration, and the old picture is removed. The old name label (short text just under the old picture) is kept as it is; if there was none, the spoken name is added under the new picture (white, black outline). A picture put by an earlier run of the button counts as the old one (same place / label), so running again (e.g. after ↻ make again) replaces it, never doubles it. Undo (Cmd/Ctrl+Z) of the last run brings the old pictures back.
 // 2.04 : 🥦 ingredient pictures show only 1-3 pieces (Tar 2026-11-26: the Indian gooseberry came out as a whole branch with ~10 fruits — hard to read when small in the video). The AI description now asks for a small count, the image prompt forbids branches / bunches / piles, and the description in the dialog is editable (e.g. 'two whole gooseberries') before pressing ↻ make again.
 // 2.03 : 🥦 ส่วนผสม button (Tar 2026-11-26: 'AI finds what is said in the video, makes the real PNG pictures itself — no emoji, no manual download/upload'). AI reads the transcript -> list of ingredients with times -> a Gemini image model makes a realistic packshot on flat magenta -> keyed to a transparent PNG (cropped, soft edge) -> kept as library media 'ing|<key>' (re-used by later videos, no new AI cost) -> placed on V2 with pop-in/fade-out, optionally removing the emoji stickers in the same window. A dialog shows every picture first (make again / use my own PNG). The image-model names are tried in order (gemini-3.1-flash-image, gemini-3-pro-image, ...; localStorage sk_gimg goes first). NOT yet run against the real Gemini image API (written without access to it) — the keying + placing were tested offline.
@@ -111,7 +112,7 @@
 // 1.02 : imported media persisted in IndexedDB (survives reload/new version), missing-file labels
 // 1.01 : animated hover previews for transitions/effects, drag transitions/effects onto timeline junctions/clips, junction (+) markers
 // 1.00 : first full build (timeline, transitions, effects, text, audio, AI hooks, export)
-const APP_VERSION = '2.05';
+const APP_VERSION = '2.06';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];

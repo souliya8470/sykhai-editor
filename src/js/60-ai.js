@@ -38,7 +38,7 @@ function safeSlots(faces) {   // faces = [{t,b}] (head top / chin as a fraction 
   return { head: +head.toFixed(3), sub: +sub.toFixed(3), scale, maxW: clamp(1 - 2 * (S.side + .01), .5, .95), ft, fb };
 }
 function loadKeys() { try { return JSON.parse(localStorage.getItem('sk_keys') || '{}'); } catch (e) { return {}; } }
-function saveKeys(k) { localStorage.setItem('sk_keys', JSON.stringify(k)); }
+function saveKeys(k) { localStorage.setItem('sk_keys', JSON.stringify(k)); try { if (typeof keysPush === 'function' && srvOn()) keysPush(k); } catch (e) { } }   // v2.06: also kept on the shop server so other computers get them
 function loadCap() { return parseFloat(localStorage.getItem('sk_cap') || '50'); }
 function costState() {
   let s = null; try { s = JSON.parse(localStorage.getItem('sk_cost') || 'null'); } catch (e) { }

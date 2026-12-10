@@ -104,7 +104,7 @@ function updateSrvBadge() {
 }
 async function srvPing() {
   if (!srvOn()) { SRV.up = false; updateSrvBadge(); return false; }
-  try { const r = await srvFetch('/ping'); if (!r.ok) throw new Error(r.status === 401 ? 'รหัสผ่านไม่ถูก' : 'HTTP ' + r.status); SRV.info = await r.json(); SRV.up = true; SRV.err = ''; }
+  try { const r = await srvFetch('/ping'); if (!r.ok) throw new Error(r.status === 401 ? 'รหัสผ่านไม่ถูก' : 'HTTP ' + r.status); SRV.info = await r.json(); SRV.up = true; SRV.err = ''; if (!KSY.done && (() => { try { return !JOBMODE; } catch (e) { return false; } })()) { KSY.done = true; setTimeout(() => { try { keysSync(); } catch (e) { } }, 300); } }
   catch (e) { SRV.up = false; SRV.info = null; SRV.err = e.message === 'Failed to fetch' ? 'ติดต่อไม่ได้ (ที่อยู่ผิด / เซิร์ฟเวอร์ปิด / https-http ไม่ตรงกัน)' : e.message; }
   updateSrvBadge(); return SRV.up;
 }
