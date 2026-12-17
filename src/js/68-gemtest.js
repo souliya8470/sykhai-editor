@@ -11,7 +11,7 @@ const GT_VARIANTS = [   // [label, model, thinking level ('' = model default), p
   ['Gemini 3.8 Flash · ข้อความล้วน (ไม่บังคับ JSON)', 'gemini-3.8-flash', '', true],
 ];
 async function aiGemTest() {
-  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) return toast('คลิปนี้ไม่มีเสียง หรือยังวิเคราะห์เสียงไม่เสร็จ'); if (AI.busy) return;
+  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16 && !(await ensurePcm(m))) return toast(noPcmMsg(m)); if (AI.busy) return;
   const lang = $('#aiLang').value === 'th' ? 'Thai' : 'Lao', dur = Math.min(20, m.pcm16.length / 16000);
   const rows = GT_VARIANTS.map((v, i) => `<tr id="gtr${i}"><td style="width:150px"><b>${esc(T(v[0]))}</b></td><td id="gtc${i}" class="mini">${T('รอคิว…')}</td></tr>`).join('');
   aiDlg('ทดสอบ Gemini', `<div class="hint">${T('ส่งเสียง 20 วินาทีแรกของคลิปไปให้ Gemini หลายโมเดล เทียบผลกัน แล้วกด "ใช้โมเดลนี้" ที่อ่านออกถูกที่สุด')}</div><table class="aitbl">${rows}</table>`, bd => {

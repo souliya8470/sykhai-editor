@@ -117,7 +117,7 @@ function capDrawPreview(cv, ph, text) {
 }
 function capStatus(m) { const tr = m && getTr(m.id); return tr ? T('ถอดเสียงแล้ว') + ` · ${tr.segs.length} ` + T('ประโยค') : T('ยังไม่ได้ถอดเสียง — กดสร้างแล้วระบบจะถอดเสียงให้ก่อน'); }
 async function capOpen() {
-  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) return toast('คลิปนี้ไม่มีเสียง หรือยังวิเคราะห์เสียงไม่เสร็จ');
+  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16 && !(await ensurePcm(m))) return toast(noPcmMsg(m));
   await pvSamples(); const dlg = $('#dlgCap');
   $('#capLooks').innerHTML = CAP_LOOKS.map(l => `<button class="caplook" data-id="${l[0]}"><canvas width="150" height="52"></canvas><span>${esc(T(l[1]))}</span></button>`).join('');
   $('#capAnim').innerHTML = `<option value="none">${T('ไม่มีแอนิเมชัน')}</option>` + TAX.map(f => `<option value="${f.id}">${esc(T(f.label))}</option>`).join('');

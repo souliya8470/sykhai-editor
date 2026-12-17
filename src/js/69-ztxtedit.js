@@ -36,7 +36,7 @@ function teHits(U, q) {   // search: spaces ignored (Lao/Thai have none); a matc
 
 // ---------- entry ----------
 function teUI() {
-  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) return toast('คลิปนี้ไม่มีเสียง หรือยังวิเคราะห์เสียงไม่เสร็จ');
+  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) { toast('กำลังวิเคราะห์เสียง… รอสักครู่แล้วกดอีกครั้ง'); ensurePcm(m).then(ok => toast(ok ? 'วิเคราะห์เสียงเสร็จแล้ว — กดอีกครั้ง' : noPcmMsg(m))); return; }
   ensureOnTimeline(m); const tr = getTr(m.id);
   Object.assign(TE, { m, tr: tr && tr.segs && tr.segs.length ? tr : null, tab: 'txt', q: '', S: new Set(), U: null, P: null, F: null, hist: [], last: null, anchor: null });
   teShow();

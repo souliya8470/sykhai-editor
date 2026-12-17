@@ -2,9 +2,10 @@
 // ============================================================
 //  Sykhai Editor — core: state, helpers, undo, factories
 // ============================================================
-// APP_VERSION  : 2.08
-// APP_VERSION_PREV : 2.07
-// APP_VERSION_PREV_OLDER : 2.06
+// APP_VERSION  : 2.09
+// APP_VERSION_PREV : 2.08
+// APP_VERSION_PREV_OLDER : 2.07
+// 2.09 : AI on phones (Tar 2026-12-17, iPhone: 'create captions' -> error 'this clip has no audio or its audio is not analysed yet'). Cause: the audio analysis decodes the WHOLE video file in memory, which fails/never finishes on iPhone for big clips, and the AI buttons then gave up. Now: analyzeAudio keeps its running promise and remembers why it failed (m.audioErr); every AI button first calls ensurePcm(m) = wait for the running analysis, retry once, then play the clip once silently and record its sound in real time (captureAudioRT, 16 kHz). The error text now shows the real reason in [brackets].
 // 2.08 : PHONE fixes (Tar 2026-12-17, iPhone video: 'screen is not full, the export button is cut off, import from the phone does not work'). Header on phones: 🥦 / ✅ / ⬇ are icon-only 40px buttons and the language select has a real width, so everything fits (export was at x=371..480 on a 390px screen); header also scrolls sideways as a safety. Import: the hidden file input is now visually hidden (not display:none) and accepts video/*,image/*,audio/* only; picking files now shows a toast ('importing N files' / 'no file chosen' / error) so a silent failure cannot happen.
 // 2.07 : LOGIN with the Marketing Studio account (Tar 2026-12-10: 'log in with one account and every device is linked, like CapCut'). New login box (name + password = the Marketing Studio account, RPC ms_login) + Settings -> account box. Edge function editor-api checks the session and the owner's allow-list (tables editor_access, editor_config) and gives the device the shop-server address + password and the AI keys, fetched again at every start, so a new server address (e.g. a Cloudflare Tunnel) or key reaches every device by itself. Owner-only panel: choose which accounts may use the editor, set server address / password / keys. A not-allowed account loses the server password + keys on its device. Old ways (typed server password, #sk= link, v2.06 keys-on-server) still work. The hidden Chrome of the server export (JOBMODE) never asks for a login.
 // 2.06 : AI keys (Claude / Gemini) follow the shop server (Tar 2026-12-10: opening the server's own address http://192.168.68.50:8787 showed empty keys, because keys are kept per browser address). Settings -> Save also sends the keys to the shop server (stored in its transcript store under '~sk-keys', so server.js needs no change); the first time a device connects to the server (once per session) it fills in the keys it is missing from there, and sends up keys that only exist here. Anyone with the server password can use those keys.
@@ -114,7 +115,7 @@
 // 1.02 : imported media persisted in IndexedDB (survives reload/new version), missing-file labels
 // 1.01 : animated hover previews for transitions/effects, drag transitions/effects onto timeline junctions/clips, junction (+) markers
 // 1.00 : first full build (timeline, transitions, effects, text, audio, AI hooks, export)
-const APP_VERSION = '2.08';
+const APP_VERSION = '2.09';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];

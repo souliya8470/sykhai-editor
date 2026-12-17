@@ -213,7 +213,8 @@ async function transcribe(m, lang, engine, force) {
 }
 // v1.63: the real transcription work, without touching the open project (the auto-transcriber of VELARIS clips uses it and only fills the permanent cache)
 async function transcribeCore(m, lang, engine) {
-  if (!m.pcm16) throw new Error('คลิปนี้ไม่มีเสียง หรือยังวิเคราะห์เสียงไม่เสร็จ');
+  if (!m.pcm16) await ensurePcm(m);
+  if (!m.pcm16) throw new Error(noPcmMsg(m));
   if (lang === 'th' && engine === 'whisper') {
     aiProg('กำลังโหลดโมเดลถอดเสียง…', 5); const asr = await getWhisper(); aiProg('กำลังถอดเสียงไทย…', 50);
     const out = await asr(m.pcm16, { language: 'thai', task: 'transcribe', return_timestamps: 'word', chunk_length_s: 30, stride_length_s: 5 });

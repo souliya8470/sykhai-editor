@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="th"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sykhai Editor v2.08</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2.08"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2.08"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2.08">
+<title>Sykhai Editor v2.09</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2.09"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2.09"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2.09">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Yellowtail&family=Prompt:wght@400;600;700;800;900&family=Noto+Sans+Lao:wght@400;600;700;800&family=Noto+Sans+Thai:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -2342,9 +2342,10 @@ I18N_ROWS.push(
 // ============================================================
 //  Sykhai Editor — core: state, helpers, undo, factories
 // ============================================================
-// APP_VERSION  : 2.08
-// APP_VERSION_PREV : 2.07
-// APP_VERSION_PREV_OLDER : 2.06
+// APP_VERSION  : 2.09
+// APP_VERSION_PREV : 2.08
+// APP_VERSION_PREV_OLDER : 2.07
+// 2.09 : AI on phones (Tar 2026-12-17, iPhone: 'create captions' -> error 'this clip has no audio or its audio is not analysed yet'). Cause: the audio analysis decodes the WHOLE video file in memory, which fails/never finishes on iPhone for big clips, and the AI buttons then gave up. Now: analyzeAudio keeps its running promise and remembers why it failed (m.audioErr); every AI button first calls ensurePcm(m) = wait for the running analysis, retry once, then play the clip once silently and record its sound in real time (captureAudioRT, 16 kHz). The error text now shows the real reason in [brackets].
 // 2.08 : PHONE fixes (Tar 2026-12-17, iPhone video: 'screen is not full, the export button is cut off, import from the phone does not work'). Header on phones: 🥦 / ✅ / ⬇ are icon-only 40px buttons and the language select has a real width, so everything fits (export was at x=371..480 on a 390px screen); header also scrolls sideways as a safety. Import: the hidden file input is now visually hidden (not display:none) and accepts video/*,image/*,audio/* only; picking files now shows a toast ('importing N files' / 'no file chosen' / error) so a silent failure cannot happen.
 // 2.07 : LOGIN with the Marketing Studio account (Tar 2026-12-10: 'log in with one account and every device is linked, like CapCut'). New login box (name + password = the Marketing Studio account, RPC ms_login) + Settings -> account box. Edge function editor-api checks the session and the owner's allow-list (tables editor_access, editor_config) and gives the device the shop-server address + password and the AI keys, fetched again at every start, so a new server address (e.g. a Cloudflare Tunnel) or key reaches every device by itself. Owner-only panel: choose which accounts may use the editor, set server address / password / keys. A not-allowed account loses the server password + keys on its device. Old ways (typed server password, #sk= link, v2.06 keys-on-server) still work. The hidden Chrome of the server export (JOBMODE) never asks for a login.
 // 2.06 : AI keys (Claude / Gemini) follow the shop server (Tar 2026-12-10: opening the server's own address http://192.168.68.50:8787 showed empty keys, because keys are kept per browser address). Settings -> Save also sends the keys to the shop server (stored in its transcript store under '~sk-keys', so server.js needs no change); the first time a device connects to the server (once per session) it fills in the keys it is missing from there, and sends up keys that only exist here. Anyone with the server password can use those keys.
@@ -2454,7 +2455,7 @@ I18N_ROWS.push(
 // 1.02 : imported media persisted in IndexedDB (survives reload/new version), missing-file labels
 // 1.01 : animated hover previews for transitions/effects, drag transitions/effects onto timeline junctions/clips, junction (+) markers
 // 1.00 : first full build (timeline, transitions, effects, text, audio, AI hooks, export)
-const APP_VERSION = '2.08';
+const APP_VERSION = '2.09';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -7879,26 +7880,77 @@ function tick() {
 }
 
 // ---------- audio analysis (peaks / 16 kHz mono PCM / loudness) ----------
-async function analyzeAudio(m) {
+// v2.09: the audio analysis keeps its in-flight promise (callers can wait for it), remembers WHY it failed (m.audioErr), and falls back to a real-time capture
+// of the <video> element when the file cannot be decoded in one piece (phones run out of memory on big videos / some iPhone .mov files).
+function analyzeAudio(m) {
+  if (m._aaP) return m._aaP;
+  m._aaP = _analyzeAudio(m).finally(() => { m._aaP = null; });
+  return m._aaP;
+}
+function pcmFinish(m, ab) {   // ab: AudioBuffer (any rate)
+  const ch = ab.getChannelData(0), N = 1200, step = Math.max(1, Math.floor(ch.length / N)), peaks = new Float32Array(N);
+  for (let i = 0; i < N; i++) { let mx = 0; const a = i * step, b = Math.min(ch.length, a + step); for (let j = a; j < b; j += 4) { const v = Math.abs(ch[j]); if (v > mx) mx = v; } peaks[i] = mx; }
+  m.peaks = peaks;
+}
+async function _analyzeAudio(m) {
   try {
-    ensureAudio();
+    ensureAudio(); m.audioErr = '';
     if (m.file.size > 1.6e9) throw new Error('too big');
     const buf = await m.file.arrayBuffer();
     const ab = await AC.decodeAudioData(buf);
     m.hasAudio = true; if (!m.duration || !isFinite(m.duration)) m.duration = ab.duration;
-    const ch = ab.getChannelData(0), N = 1200, step = Math.max(1, Math.floor(ch.length / N)), peaks = new Float32Array(N);
-    for (let i = 0; i < N; i++) { let mx = 0; const a = i * step, b = Math.min(ch.length, a + step); for (let j = a; j < b; j += 4) { const v = Math.abs(ch[j]); if (v > mx) mx = v; } peaks[i] = mx; }
-    m.peaks = peaks;
+    pcmFinish(m, ab);
     const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(ab.duration * 16000)), 16000);
     const s = off.createBufferSource(); s.buffer = ab; s.connect(off.destination); s.start(); const rr = await off.startRendering();
     m.pcm16 = rr.getChannelData(0);
-    // loudness over non-silent windows
-    const w = 1600; let acc = 0, cnt = 0;
-    for (let i = 0; i + w < m.pcm16.length; i += w) { let e = 0; for (let j = i; j < i + w; j++) e += m.pcm16[j] * m.pcm16[j]; e = Math.sqrt(e / w); if (e > 0.01) { acc += e * e; cnt++; } }
-    const rms = cnt ? Math.sqrt(acc / cnt) : 0.1; m.rms = rms; m.norm = clamp(0.12 / Math.max(rms, 0.005), 0.5, 3.5);
-  } catch (e) { console.warn('audio analysis failed', m.name, e); if (m.hasAudio == null) m.hasAudio = m.type === 'audio' ? true : false; }
+    pcmLoud(m);
+  } catch (e) { console.warn('audio analysis failed', m.name, e); m.audioErr = String(e && e.message || e); if (m.hasAudio == null) m.hasAudio = m.type === 'audio' ? true : false; }
   emit('media');
 }
+function pcmLoud(m) {   // loudness over non-silent windows
+  const w = 1600; let acc = 0, cnt = 0;
+  for (let i = 0; i + w < m.pcm16.length; i += w) { let e = 0; for (let j = i; j < i + w; j++) e += m.pcm16[j] * m.pcm16[j]; e = Math.sqrt(e / w); if (e > 0.01) { acc += e * e; cnt++; } }
+  const rms = cnt ? Math.sqrt(acc / cnt) : 0.1; m.rms = rms; m.norm = clamp(0.12 / Math.max(rms, 0.005), 0.5, 3.5);
+}
+// plays the clip once (silently) and records its sound at 16 kHz. Needs a tap on the screen on iPhone, so it is started from a button, never in the background.
+async function captureAudioRT(m, onProg) {
+  ensureAudio(); try { await AC.resume(); } catch (e) { }
+  const v = document.createElement('video'); v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = m.url;
+  await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('load')); setTimeout(() => rej(new Error('timeout')), 20000); });
+  const dur = v.duration; if (!isFinite(dur) || dur > 900) throw new Error('clip too long for capture');
+  const src = AC.createMediaElementSource(v), sp = AC.createScriptProcessor(4096, 1, 1), g = AC.createGain(); g.gain.value = 0;
+  const chunks = []; sp.onaudioprocess = e => { chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+  src.connect(sp); sp.connect(g); g.connect(AC.destination);
+  await v.play();
+  await new Promise((res, rej) => {
+    const t0 = Date.now(); const iv = setInterval(() => { if (onProg) onProg(Math.min(99, Math.round(v.currentTime / dur * 100))); if (Date.now() - t0 > (dur + 15) * 1000) { clearInterval(iv); rej(new Error('capture timeout')); } }, 500);
+    v.onended = () => { clearInterval(iv); res(); }; v.onerror = () => { clearInterval(iv); rej(new Error('play error')); };
+  });
+  try { src.disconnect(); sp.disconnect(); g.disconnect(); } catch (e) { } v.pause(); v.removeAttribute('src'); v.load();
+  const n = chunks.reduce((a, c) => a + c.length, 0); if (!n) throw new Error('no audio captured');
+  const all = new Float32Array(n); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+  const k = AC.sampleRate / 16000, outN = Math.floor(n / k), out = new Float32Array(outN);
+  for (let i = 0; i < outN; i++) { const a = Math.floor(i * k), b = Math.min(n, Math.floor((i + 1) * k)); let sum = 0; for (let j = a; j < b; j++) sum += all[j]; out[i] = b > a ? sum / (b - a) : 0; }
+  let mx = 0; for (let i = 0; i < outN; i += 8) { const a = Math.abs(out[i]); if (a > mx) mx = a; } if (mx < 0.0005) throw new Error('clip is silent');
+  m.pcm16 = out; m.hasAudio = true; m.audioErr = '';
+  const N = 1200, step = Math.max(1, Math.floor(outN / N)), peaks = new Float32Array(N);
+  for (let i = 0; i < N; i++) { let q = 0; const a = i * step, b = Math.min(outN, a + step); for (let j = a; j < b; j += 2) { const x = Math.abs(out[j]); if (x > q) q = x; } peaks[i] = q; } m.peaks = peaks;
+  pcmLoud(m); emit('media'); return true;
+}
+// called from the AI buttons: waits for a running analysis, retries once, then records the clip in real time. Returns true when m.pcm16 exists.
+async function ensurePcm(m) {
+  if (!m) return false; if (m.pcm16) return true;
+  if (m._aaP) { try { await m._aaP; } catch (e) { } if (m.pcm16) return true; }
+  if (m.type === 'audio' || m.type === 'video') {
+    if (m.file && !m.audioErr) { await analyzeAudio(m); if (m.pcm16) return true; }
+    if (m.url && m.type === 'video') {
+      try { toast('วิเคราะห์เสียงแบบเล่นคลิปหนึ่งรอบ (' + fmt(m.duration || 0) + ') — อย่าปิดหน้านี้'); await captureAudioRT(m, p => { try { aiProg('วิเคราะห์เสียง… ' + p + '%', p); } catch (e) { } }); return true; }
+      catch (e) { console.warn('captureAudioRT', e); m.audioErr = (m.audioErr ? m.audioErr + ' / ' : '') + String(e && e.message || e); }
+    }
+  }
+  return !!m.pcm16;
+}
+function noPcmMsg(m) { return 'คลิปนี้ไม่มีเสียง หรือวิเคราะห์เสียงไม่ได้' + (m && m.audioErr ? ' [' + m.audioErr + ']' : ''); }
 
 // ---- 50-export.js ----
 // ============================================================
@@ -8612,7 +8664,8 @@ async function transcribe(m, lang, engine, force) {
 }
 // v1.63: the real transcription work, without touching the open project (the auto-transcriber of VELARIS clips uses it and only fills the permanent cache)
 async function transcribeCore(m, lang, engine) {
-  if (!m.pcm16) throw new Error('คลิปนี้ไม่มีเสียง หรือยังวิเคราะห์เสียงไม่เสร็จ');
+  if (!m.pcm16) await ensurePcm(m);
+  if (!m.pcm16) throw new Error(noPcmMsg(m));
   if (lang === 'th' && engine === 'whisper') {
     aiProg('กำลังโหลดโมเดลถอดเสียง…', 5); const asr = await getWhisper(); aiProg('กำลังถอดเสียงไทย…', 50);
     const out = await asr(m.pcm16, { language: 'thai', task: 'transcribe', return_timestamps: 'word', chunk_length_s: 30, stride_length_s: 5 });
@@ -8983,7 +9036,7 @@ async function findRetakes(m, tr) {
   return (j.drop || []).filter(d => tr.segs[d.seg | 0]).map(d => { const s = tr.segs[d.seg | 0]; return { a: snapValley(m, s.a - .03, .15), b: snapValley(m, s.b + .05, .15), text: s.text, why: d.why || '' }; });
 }
 function aiCleanUI() {
-  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) return toast('คลิปนี้ไม่มีเสียง หรือยังวิเคราะห์เสียงไม่เสร็จ');
+  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) { toast('กำลังวิเคราะห์เสียง… รอสักครู่แล้วกดอีกครั้ง'); ensurePcm(m).then(ok => toast(ok ? 'วิเคราะห์เสียงเสร็จแล้ว — กดอีกครั้ง' : noPcmMsg(m))); return; }
   const hasC = !!loadKeys().claude;
   aiDlg('ตัดอัตโนมัติ', `<div class="hint">เลือกสิ่งที่จะหา แล้วดูรายการก่อนตัดจริง (ตัดแล้วกด ↶ ย้อนกลับได้)</div>
     <div class="fld chk"><label><input type="checkbox" id="cSil" checked> ช่วงเงียบ</label></div>
@@ -10262,7 +10315,7 @@ const GT_VARIANTS = [   // [label, model, thinking level ('' = model default), p
   ['Gemini 3.8 Flash · ข้อความล้วน (ไม่บังคับ JSON)', 'gemini-3.8-flash', '', true],
 ];
 async function aiGemTest() {
-  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) return toast('คลิปนี้ไม่มีเสียง หรือยังวิเคราะห์เสียงไม่เสร็จ'); if (AI.busy) return;
+  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16 && !(await ensurePcm(m))) return toast(noPcmMsg(m)); if (AI.busy) return;
   const lang = $('#aiLang').value === 'th' ? 'Thai' : 'Lao', dur = Math.min(20, m.pcm16.length / 16000);
   const rows = GT_VARIANTS.map((v, i) => `<tr id="gtr${i}"><td style="width:150px"><b>${esc(T(v[0]))}</b></td><td id="gtc${i}" class="mini">${T('รอคิว…')}</td></tr>`).join('');
   aiDlg('ทดสอบ Gemini', `<div class="hint">${T('ส่งเสียง 20 วินาทีแรกของคลิปไปให้ Gemini หลายโมเดล เทียบผลกัน แล้วกด "ใช้โมเดลนี้" ที่อ่านออกถูกที่สุด')}</div><table class="aitbl">${rows}</table>`, bd => {
@@ -10402,7 +10455,7 @@ function capDrawPreview(cv, ph, text) {
 }
 function capStatus(m) { const tr = m && getTr(m.id); return tr ? T('ถอดเสียงแล้ว') + ` · ${tr.segs.length} ` + T('ประโยค') : T('ยังไม่ได้ถอดเสียง — กดสร้างแล้วระบบจะถอดเสียงให้ก่อน'); }
 async function capOpen() {
-  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) return toast('คลิปนี้ไม่มีเสียง หรือยังวิเคราะห์เสียงไม่เสร็จ');
+  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16 && !(await ensurePcm(m))) return toast(noPcmMsg(m));
   await pvSamples(); const dlg = $('#dlgCap');
   $('#capLooks').innerHTML = CAP_LOOKS.map(l => `<button class="caplook" data-id="${l[0]}"><canvas width="150" height="52"></canvas><span>${esc(T(l[1]))}</span></button>`).join('');
   $('#capAnim').innerHTML = `<option value="none">${T('ไม่มีแอนิเมชัน')}</option>` + TAX.map(f => `<option value="${f.id}">${esc(T(f.label))}</option>`).join('');
@@ -10456,7 +10509,7 @@ const ACUT = { o: { sil: true, min: .5, fil: true, ret: false, cap: true, look: 
 try { Object.assign(ACUT.o, JSON.parse(localStorage.getItem('sk_ac') || '{}')); } catch (e) { }
 
 function acUI() {
-  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) return toast('คลิปนี้ไม่มีเสียง หรือยังวิเคราะห์เสียงไม่เสร็จ');
+  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) { toast('กำลังวิเคราะห์เสียง… รอสักครู่แล้วกดอีกครั้ง'); ensurePcm(m).then(ok => toast(ok ? 'วิเคราะห์เสียงเสร็จแล้ว — กดอีกครั้ง' : noPcmMsg(m))); return; }
   const o = ACUT.o, hasC = !!loadKeys().claude, look = o.look || CAPS.look;
   aiDlg('Auto Cut', `<div class="hint">เลือกสิ่งที่ให้ทำ แล้วกดเริ่ม · ถอดเสียงแค่ 1 ครั้ง (เก็บไว้ ไม่ถอดซ้ำ) · ทำเสร็จแล้วกดยกเลิกทั้งหมดได้</div>
     <div class="fld col"><label>คลิปที่ใช้</label><div translate="no">${esc(m.name)}</div></div>
@@ -10612,7 +10665,7 @@ function teHits(U, q) {   // search: spaces ignored (Lao/Thai have none); a matc
 
 // ---------- entry ----------
 function teUI() {
-  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) return toast('คลิปนี้ไม่มีเสียง หรือยังวิเคราะห์เสียงไม่เสร็จ');
+  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) { toast('กำลังวิเคราะห์เสียง… รอสักครู่แล้วกดอีกครั้ง'); ensurePcm(m).then(ok => toast(ok ? 'วิเคราะห์เสียงเสร็จแล้ว — กดอีกครั้ง' : noPcmMsg(m))); return; }
   ensureOnTimeline(m); const tr = getTr(m.id);
   Object.assign(TE, { m, tr: tr && tr.segs && tr.segs.length ? tr : null, tab: 'txt', q: '', S: new Set(), U: null, P: null, F: null, hist: [], last: null, anchor: null });
   teShow();

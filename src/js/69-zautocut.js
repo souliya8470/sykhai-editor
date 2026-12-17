@@ -10,7 +10,7 @@ const ACUT = { o: { sil: true, min: .5, fil: true, ret: false, cap: true, look: 
 try { Object.assign(ACUT.o, JSON.parse(localStorage.getItem('sk_ac') || '{}')); } catch (e) { }
 
 function acUI() {
-  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) return toast('คลิปนี้ไม่มีเสียง หรือยังวิเคราะห์เสียงไม่เสร็จ');
+  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) { toast('กำลังวิเคราะห์เสียง… รอสักครู่แล้วกดอีกครั้ง'); ensurePcm(m).then(ok => toast(ok ? 'วิเคราะห์เสียงเสร็จแล้ว — กดอีกครั้ง' : noPcmMsg(m))); return; }
   const o = ACUT.o, hasC = !!loadKeys().claude, look = o.look || CAPS.look;
   aiDlg('Auto Cut', `<div class="hint">เลือกสิ่งที่ให้ทำ แล้วกดเริ่ม · ถอดเสียงแค่ 1 ครั้ง (เก็บไว้ ไม่ถอดซ้ำ) · ทำเสร็จแล้วกดยกเลิกทั้งหมดได้</div>
     <div class="fld col"><label>คลิปที่ใช้</label><div translate="no">${esc(m.name)}</div></div>

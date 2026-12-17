@@ -47,7 +47,7 @@ async function findRetakes(m, tr) {
   return (j.drop || []).filter(d => tr.segs[d.seg | 0]).map(d => { const s = tr.segs[d.seg | 0]; return { a: snapValley(m, s.a - .03, .15), b: snapValley(m, s.b + .05, .15), text: s.text, why: d.why || '' }; });
 }
 function aiCleanUI() {
-  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) return toast('คลิปนี้ไม่มีเสียง หรือยังวิเคราะห์เสียงไม่เสร็จ');
+  const m = selMedia(); if (!m) return toast('เลือกคลิปก่อน'); if (!m.pcm16) { toast('กำลังวิเคราะห์เสียง… รอสักครู่แล้วกดอีกครั้ง'); ensurePcm(m).then(ok => toast(ok ? 'วิเคราะห์เสียงเสร็จแล้ว — กดอีกครั้ง' : noPcmMsg(m))); return; }
   const hasC = !!loadKeys().claude;
   aiDlg('ตัดอัตโนมัติ', `<div class="hint">เลือกสิ่งที่จะหา แล้วดูรายการก่อนตัดจริง (ตัดแล้วกด ↶ ย้อนกลับได้)</div>
     <div class="fld chk"><label><input type="checkbox" id="cSil" checked> ช่วงเงียบ</label></div>

@@ -378,23 +378,74 @@ function tick() {
 }
 
 // ---------- audio analysis (peaks / 16 kHz mono PCM / loudness) ----------
-async function analyzeAudio(m) {
+// v2.09: the audio analysis keeps its in-flight promise (callers can wait for it), remembers WHY it failed (m.audioErr), and falls back to a real-time capture
+// of the <video> element when the file cannot be decoded in one piece (phones run out of memory on big videos / some iPhone .mov files).
+function analyzeAudio(m) {
+  if (m._aaP) return m._aaP;
+  m._aaP = _analyzeAudio(m).finally(() => { m._aaP = null; });
+  return m._aaP;
+}
+function pcmFinish(m, ab) {   // ab: AudioBuffer (any rate)
+  const ch = ab.getChannelData(0), N = 1200, step = Math.max(1, Math.floor(ch.length / N)), peaks = new Float32Array(N);
+  for (let i = 0; i < N; i++) { let mx = 0; const a = i * step, b = Math.min(ch.length, a + step); for (let j = a; j < b; j += 4) { const v = Math.abs(ch[j]); if (v > mx) mx = v; } peaks[i] = mx; }
+  m.peaks = peaks;
+}
+async function _analyzeAudio(m) {
   try {
-    ensureAudio();
+    ensureAudio(); m.audioErr = '';
     if (m.file.size > 1.6e9) throw new Error('too big');
     const buf = await m.file.arrayBuffer();
     const ab = await AC.decodeAudioData(buf);
     m.hasAudio = true; if (!m.duration || !isFinite(m.duration)) m.duration = ab.duration;
-    const ch = ab.getChannelData(0), N = 1200, step = Math.max(1, Math.floor(ch.length / N)), peaks = new Float32Array(N);
-    for (let i = 0; i < N; i++) { let mx = 0; const a = i * step, b = Math.min(ch.length, a + step); for (let j = a; j < b; j += 4) { const v = Math.abs(ch[j]); if (v > mx) mx = v; } peaks[i] = mx; }
-    m.peaks = peaks;
+    pcmFinish(m, ab);
     const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(ab.duration * 16000)), 16000);
     const s = off.createBufferSource(); s.buffer = ab; s.connect(off.destination); s.start(); const rr = await off.startRendering();
     m.pcm16 = rr.getChannelData(0);
-    // loudness over non-silent windows
-    const w = 1600; let acc = 0, cnt = 0;
-    for (let i = 0; i + w < m.pcm16.length; i += w) { let e = 0; for (let j = i; j < i + w; j++) e += m.pcm16[j] * m.pcm16[j]; e = Math.sqrt(e / w); if (e > 0.01) { acc += e * e; cnt++; } }
-    const rms = cnt ? Math.sqrt(acc / cnt) : 0.1; m.rms = rms; m.norm = clamp(0.12 / Math.max(rms, 0.005), 0.5, 3.5);
-  } catch (e) { console.warn('audio analysis failed', m.name, e); if (m.hasAudio == null) m.hasAudio = m.type === 'audio' ? true : false; }
+    pcmLoud(m);
+  } catch (e) { console.warn('audio analysis failed', m.name, e); m.audioErr = String(e && e.message || e); if (m.hasAudio == null) m.hasAudio = m.type === 'audio' ? true : false; }
   emit('media');
 }
+function pcmLoud(m) {   // loudness over non-silent windows
+  const w = 1600; let acc = 0, cnt = 0;
+  for (let i = 0; i + w < m.pcm16.length; i += w) { let e = 0; for (let j = i; j < i + w; j++) e += m.pcm16[j] * m.pcm16[j]; e = Math.sqrt(e / w); if (e > 0.01) { acc += e * e; cnt++; } }
+  const rms = cnt ? Math.sqrt(acc / cnt) : 0.1; m.rms = rms; m.norm = clamp(0.12 / Math.max(rms, 0.005), 0.5, 3.5);
+}
+// plays the clip once (silently) and records its sound at 16 kHz. Needs a tap on the screen on iPhone, so it is started from a button, never in the background.
+async function captureAudioRT(m, onProg) {
+  ensureAudio(); try { await AC.resume(); } catch (e) { }
+  const v = document.createElement('video'); v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = m.url;
+  await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('load')); setTimeout(() => rej(new Error('timeout')), 20000); });
+  const dur = v.duration; if (!isFinite(dur) || dur > 900) throw new Error('clip too long for capture');
+  const src = AC.createMediaElementSource(v), sp = AC.createScriptProcessor(4096, 1, 1), g = AC.createGain(); g.gain.value = 0;
+  const chunks = []; sp.onaudioprocess = e => { chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+  src.connect(sp); sp.connect(g); g.connect(AC.destination);
+  await v.play();
+  await new Promise((res, rej) => {
+    const t0 = Date.now(); const iv = setInterval(() => { if (onProg) onProg(Math.min(99, Math.round(v.currentTime / dur * 100))); if (Date.now() - t0 > (dur + 15) * 1000) { clearInterval(iv); rej(new Error('capture timeout')); } }, 500);
+    v.onended = () => { clearInterval(iv); res(); }; v.onerror = () => { clearInterval(iv); rej(new Error('play error')); };
+  });
+  try { src.disconnect(); sp.disconnect(); g.disconnect(); } catch (e) { } v.pause(); v.removeAttribute('src'); v.load();
+  const n = chunks.reduce((a, c) => a + c.length, 0); if (!n) throw new Error('no audio captured');
+  const all = new Float32Array(n); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+  const k = AC.sampleRate / 16000, outN = Math.floor(n / k), out = new Float32Array(outN);
+  for (let i = 0; i < outN; i++) { const a = Math.floor(i * k), b = Math.min(n, Math.floor((i + 1) * k)); let sum = 0; for (let j = a; j < b; j++) sum += all[j]; out[i] = b > a ? sum / (b - a) : 0; }
+  let mx = 0; for (let i = 0; i < outN; i += 8) { const a = Math.abs(out[i]); if (a > mx) mx = a; } if (mx < 0.0005) throw new Error('clip is silent');
+  m.pcm16 = out; m.hasAudio = true; m.audioErr = '';
+  const N = 1200, step = Math.max(1, Math.floor(outN / N)), peaks = new Float32Array(N);
+  for (let i = 0; i < N; i++) { let q = 0; const a = i * step, b = Math.min(outN, a + step); for (let j = a; j < b; j += 2) { const x = Math.abs(out[j]); if (x > q) q = x; } peaks[i] = q; } m.peaks = peaks;
+  pcmLoud(m); emit('media'); return true;
+}
+// called from the AI buttons: waits for a running analysis, retries once, then records the clip in real time. Returns true when m.pcm16 exists.
+async function ensurePcm(m) {
+  if (!m) return false; if (m.pcm16) return true;
+  if (m._aaP) { try { await m._aaP; } catch (e) { } if (m.pcm16) return true; }
+  if (m.type === 'audio' || m.type === 'video') {
+    if (m.file && !m.audioErr) { await analyzeAudio(m); if (m.pcm16) return true; }
+    if (m.url && m.type === 'video') {
+      try { toast('วิเคราะห์เสียงแบบเล่นคลิปหนึ่งรอบ (' + fmt(m.duration || 0) + ') — อย่าปิดหน้านี้'); await captureAudioRT(m, p => { try { aiProg('วิเคราะห์เสียง… ' + p + '%', p); } catch (e) { } }); return true; }
+      catch (e) { console.warn('captureAudioRT', e); m.audioErr = (m.audioErr ? m.audioErr + ' / ' : '') + String(e && e.message || e); }
+    }
+  }
+  return !!m.pcm16;
+}
+function noPcmMsg(m) { return 'คลิปนี้ไม่มีเสียง หรือวิเคราะห์เสียงไม่ได้' + (m && m.audioErr ? ' [' + m.audioErr + ']' : ''); }
