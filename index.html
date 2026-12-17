@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="th"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sykhai Editor v2.07</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2.07"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2.07"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2.07">
+<title>Sykhai Editor v2.08</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2.08"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2.08"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2.08">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Yellowtail&family=Prompt:wght@400;600;700;800;900&family=Noto+Sans+Lao:wght@400;600;700;800&family=Noto+Sans+Thai:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -521,6 +521,18 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.15)}
 #dlgApprove{width:min(94vw,520px)} #dlgApprove .fld{display:flex;gap:8px;align-items:center;margin:8px 0} #dlgApprove .fld label{min-width:96px} #dlgApprove .fld select,#dlgApprove .fld input{flex:1}
 #apList{margin:10px 0;max-height:220px;overflow:auto} .apRow{padding:6px 8px;border:1px solid #ffffff22;border-radius:8px;margin:4px 0;font-size:13px} .apMeta{opacity:.7;font-size:12px} .apMsg{color:#ffb4a8;font-size:12px;margin-top:2px;word-break:break-word} .apRow button{margin-left:8px}
 
+/* v2.08 phone: header fits the screen (export button was cut off), file input is visually hidden instead of display:none (more reliable on iPhone Safari) */
+.vhid{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden}
+@media (max-width:820px){
+  #top{overflow-x:auto;scrollbar-width:none;min-width:0}#top::-webkit-scrollbar{display:none}
+  #top>*{flex:none}
+  #top #btnIng,#top #btnApprove,#top #btnExport{font-size:0;padding:7px 0;width:40px;min-width:40px;display:flex;align-items:center;justify-content:center}
+  #top #btnIng::before{content:'🥦';font-size:17px}#top #btnApprove::before{content:'✅';font-size:17px}#top #btnExport::before{content:'⬇';font-size:17px;font-weight:700}
+  #top select.uilang{width:52px;max-width:52px;font-size:12px;padding:2px}
+  #top #btnSaveNow,#top #btnApprove{-webkit-text-fill-color:#04251f}
+  button.primary,#mediaFilter .chips button.on{-webkit-text-fill-color:#04251f}
+}
+
 </style></head>
 <body>
 <div id="app">
@@ -548,7 +560,7 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.15)}
       <div id="leftPanes">
         <div class="lpane on" id="pane-media">
           <div class="row"><button id="btnImport" class="primary wide">+ นำเข้าไฟล์ (วิดีโอ / รูป / เสียง)</button></div>
-          <input type="file" id="fileIn" multiple accept="video/*,image/*,audio/*,.mov,.mp4,.m4v" hidden>
+          <input type="file" id="fileIn" class="vhid" multiple accept="video/*,image/*,audio/*" tabindex="-1" aria-hidden="true">
           <div id="mediaFilter"></div>
           <div id="mediaList"></div>
         </div>
@@ -2330,9 +2342,10 @@ I18N_ROWS.push(
 // ============================================================
 //  Sykhai Editor — core: state, helpers, undo, factories
 // ============================================================
-// APP_VERSION  : 2.07
-// APP_VERSION_PREV : 2.06
-// APP_VERSION_PREV_OLDER : 2.05
+// APP_VERSION  : 2.08
+// APP_VERSION_PREV : 2.07
+// APP_VERSION_PREV_OLDER : 2.06
+// 2.08 : PHONE fixes (Tar 2026-12-17, iPhone video: 'screen is not full, the export button is cut off, import from the phone does not work'). Header on phones: 🥦 / ✅ / ⬇ are icon-only 40px buttons and the language select has a real width, so everything fits (export was at x=371..480 on a 390px screen); header also scrolls sideways as a safety. Import: the hidden file input is now visually hidden (not display:none) and accepts video/*,image/*,audio/* only; picking files now shows a toast ('importing N files' / 'no file chosen' / error) so a silent failure cannot happen.
 // 2.07 : LOGIN with the Marketing Studio account (Tar 2026-12-10: 'log in with one account and every device is linked, like CapCut'). New login box (name + password = the Marketing Studio account, RPC ms_login) + Settings -> account box. Edge function editor-api checks the session and the owner's allow-list (tables editor_access, editor_config) and gives the device the shop-server address + password and the AI keys, fetched again at every start, so a new server address (e.g. a Cloudflare Tunnel) or key reaches every device by itself. Owner-only panel: choose which accounts may use the editor, set server address / password / keys. A not-allowed account loses the server password + keys on its device. Old ways (typed server password, #sk= link, v2.06 keys-on-server) still work. The hidden Chrome of the server export (JOBMODE) never asks for a login.
 // 2.06 : AI keys (Claude / Gemini) follow the shop server (Tar 2026-12-10: opening the server's own address http://192.168.68.50:8787 showed empty keys, because keys are kept per browser address). Settings -> Save also sends the keys to the shop server (stored in its transcript store under '~sk-keys', so server.js needs no change); the first time a device connects to the server (once per session) it fills in the keys it is missing from there, and sends up keys that only exist here. Anyone with the server password can use those keys.
 // 2.05 : 🥦 the new ingredient pictures take the place of the OLD ones (Tar 2026-11-26: 'the new pictures do not go in the old order/position, and have only the picture without the spoken name'). For each ingredient the old picture (emoji sticker or small loose picture overlapping its time, nearest to when it is said) is found; the new PNG is put at the same centre, same size, same start/duration, and the old picture is removed. The old name label (short text just under the old picture) is kept as it is; if there was none, the spoken name is added under the new picture (white, black outline). A picture put by an earlier run of the button counts as the old one (same place / label), so running again (e.g. after ↻ make again) replaces it, never doubles it. Undo (Cmd/Ctrl+Z) of the last run brings the old pictures back.
@@ -2441,7 +2454,7 @@ I18N_ROWS.push(
 // 1.02 : imported media persisted in IndexedDB (survives reload/new version), missing-file labels
 // 1.01 : animated hover previews for transitions/effects, drag transitions/effects onto timeline junctions/clips, junction (+) markers
 // 1.00 : first full build (timeline, transitions, effects, text, audio, AI hooks, export)
-const APP_VERSION = '2.07';
+const APP_VERSION = '2.08';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -6841,7 +6854,7 @@ function buildLeft() {
     const a = e.target.closest('[data-aadd]'); if (a) addMediaToTimeline(a.dataset.id, a.dataset.aadd, PB.t);
   };
   $('#btnImport').onclick = () => $('#fileIn').click();
-  $('#fileIn').onchange = e => { importFiles(e.target.files, { autoTr: true }); e.target.value = ''; };
+  $('#fileIn').onchange = e => { const fl = [...(e.target.files || [])]; e.target.value = ''; if (!fl.length) { toast('ไม่ได้เลือกไฟล์'); return; } toast('กำลังนำเข้า ' + fl.length + ' ไฟล์…'); importFiles(fl, { autoTr: true }).catch(err => { console.warn(err); toast('นำเข้าไม่สำเร็จ: ' + (err && err.message || err)); }); };
 }
 function showTab(id) {
   $$('#leftTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === id));

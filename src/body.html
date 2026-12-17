@@ -23,7 +23,7 @@
       <div id="leftPanes">
         <div class="lpane on" id="pane-media">
           <div class="row"><button id="btnImport" class="primary wide">+ นำเข้าไฟล์ (วิดีโอ / รูป / เสียง)</button></div>
-          <input type="file" id="fileIn" multiple accept="video/*,image/*,audio/*,.mov,.mp4,.m4v" hidden>
+          <input type="file" id="fileIn" class="vhid" multiple accept="video/*,image/*,audio/*" tabindex="-1" aria-hidden="true">
           <div id="mediaFilter"></div>
           <div id="mediaList"></div>
         </div>

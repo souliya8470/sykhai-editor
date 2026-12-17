@@ -512,3 +512,15 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.15)}
 
 #dlgApprove{width:min(94vw,520px)} #dlgApprove .fld{display:flex;gap:8px;align-items:center;margin:8px 0} #dlgApprove .fld label{min-width:96px} #dlgApprove .fld select,#dlgApprove .fld input{flex:1}
 #apList{margin:10px 0;max-height:220px;overflow:auto} .apRow{padding:6px 8px;border:1px solid #ffffff22;border-radius:8px;margin:4px 0;font-size:13px} .apMeta{opacity:.7;font-size:12px} .apMsg{color:#ffb4a8;font-size:12px;margin-top:2px;word-break:break-word} .apRow button{margin-left:8px}
+
+/* v2.08 phone: header fits the screen (export button was cut off), file input is visually hidden instead of display:none (more reliable on iPhone Safari) */
+.vhid{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden}
+@media (max-width:820px){
+  #top{overflow-x:auto;scrollbar-width:none;min-width:0}#top::-webkit-scrollbar{display:none}
+  #top>*{flex:none}
+  #top #btnIng,#top #btnApprove,#top #btnExport{font-size:0;padding:7px 0;width:40px;min-width:40px;display:flex;align-items:center;justify-content:center}
+  #top #btnIng::before{content:'🥦';font-size:17px}#top #btnApprove::before{content:'✅';font-size:17px}#top #btnExport::before{content:'⬇';font-size:17px;font-weight:700}
+  #top select.uilang{width:52px;max-width:52px;font-size:12px;padding:2px}
+  #top #btnSaveNow,#top #btnApprove{-webkit-text-fill-color:#04251f}
+  button.primary,#mediaFilter .chips button.on{-webkit-text-fill-color:#04251f}
+}

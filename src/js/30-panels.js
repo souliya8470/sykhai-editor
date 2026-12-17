@@ -59,7 +59,7 @@ function buildLeft() {
     const a = e.target.closest('[data-aadd]'); if (a) addMediaToTimeline(a.dataset.id, a.dataset.aadd, PB.t);
   };
   $('#btnImport').onclick = () => $('#fileIn').click();
-  $('#fileIn').onchange = e => { importFiles(e.target.files, { autoTr: true }); e.target.value = ''; };
+  $('#fileIn').onchange = e => { const fl = [...(e.target.files || [])]; e.target.value = ''; if (!fl.length) { toast('ไม่ได้เลือกไฟล์'); return; } toast('กำลังนำเข้า ' + fl.length + ' ไฟล์…'); importFiles(fl, { autoTr: true }).catch(err => { console.warn(err); toast('นำเข้าไม่สำเร็จ: ' + (err && err.message || err)); }); };
 }
 function showTab(id) {
   $$('#leftTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === id));
