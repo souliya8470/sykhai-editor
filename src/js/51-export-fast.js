@@ -41,7 +41,7 @@ async function fxBuffer(m, cache) {
     if (m.file && m.file.size > 1.2e9) throw new Error('too big');
     const ab = m.file ? await m.file.arrayBuffer() : await (await fetch(m.purl || m.url)).arrayBuffer();
     buf = await new OfflineAudioContext(2, 1, FXP.rate).decodeAudioData(ab);
-  } catch (e) { console.warn('fx audio decode', m.name, e); }
+  } catch (e) { console.warn('fx audio decode', m.name, e); (window.EXD = window.EXD || {}).audioFail = (EXD.audioFail || []).concat([m.name + ' [' + String(e && e.message || e).slice(0, 60) + ']']); }
   cache.set(m.id, buf); return buf;
 }
 
@@ -131,7 +131,8 @@ async function fxSeekAll(t) {
 async function runExportFast(opts) {
   try { if (localStorage.getItem('sk_fastexp') === '0') return undefined; } catch (e) { }
   const W = fxEven(opts.w || D.w || 1080), H = fxEven(opts.h || D.h || 1920), FPS = 30, bps = parseInt(opts.bps || ($('#expQ') || {}).value) || 8e6;
-  const sup = await fxSupport(W, H, bps); if (!sup) return undefined;
+  window.EXD = { path: 'fast', ua: (navigator.userAgent.match(/(iPhone|iPad|Android|Macintosh|Windows)/) || ['?'])[0] };
+  const sup = await fxSupport(W, H, bps); if (!sup) { EXD.path = 'realtime (no WebCodecs AAC/H.264 here)'; return undefined; }
   if (fxNeedsRealtime()) return undefined;
   if (EXP.running) return null;
   const bar = $('#expBar'), msg = $('#expMsg'); const say = s => { if (msg) msg.textContent = s; };
@@ -156,7 +157,7 @@ async function runExportFast(opts) {
     let encErr = null;
     venc = new VideoEncoder({ output: (c, meta) => muxer.addVideoChunk(c, meta), error: e => { encErr = e; } });
     venc.configure({ codec: sup.vc, width: W, height: H, bitrate: bps, framerate: FPS, bitrateMode: 'variable', latencyMode: 'quality' });
-    aenc = new AudioEncoder({ output: (c, meta) => muxer.addAudioChunk(c, meta), error: e => { encErr = e; } });
+    aenc = new AudioEncoder({ output: (c, meta) => { if (EXD.aDesc == null && meta && meta.decoderConfig) EXD.aDesc = meta.decoderConfig.description ? (meta.decoderConfig.description.byteLength || meta.decoderConfig.description.length || 0) : 0; EXD.aChunks = (EXD.aChunks || 0) + 1; muxer.addAudioChunk(c, meta); }, error: e => { encErr = e; } });
     aenc.configure({ codec: sup.ac, sampleRate: FXP.rate, numberOfChannels: 2, bitrate: 192000 });
     say('กำลังเข้ารหัสเสียง…'); await fxEncodeAudio(abuf, aenc); abuf = null; if (encErr) throw encErr;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d', { alpha: false });
@@ -178,6 +179,7 @@ async function runExportFast(opts) {
         await fxYield();
       }
     }
+    EXD.stale = stale; EXD.frames = nFr;
     if (stale > nFr * 0.03) toast('⚠ บางช่วงของวิดีโออาจภาพค้าง (' + stale + ' เฟรม) — ถ้าเป็น ให้ส่งออกใหม่โดยเปิดแท็บ Editor ไว้ข้างหน้า', 9000);
     say('กำลังปิดไฟล์…'); await venc.flush(); if (encErr) throw encErr; muxer.finalize();
     blob = new Blob([target.buffer], { type: 'video/mp4' });
@@ -189,5 +191,14 @@ async function runExportFast(opts) {
     console.warn('fast export failed → real-time', failed); toast('ส่งออกแบบเร็วไม่สำเร็จ (' + (failed.message || failed) + ') — ใช้แบบเรียลไทม์แทน', 5000);
     return undefined;
   }
-  return exportDeliver(blob, { ext: 'mp4', mime: 'video/mp4', W, H, total, opts, msg, bar, fast: true });
+  return exportDeliver(blob, { ext: 'mp4', mime: 'video/mp4', W, H, total, opts, msg, bar, fast: true, diag: exportDiagText() });
+}
+
+// v2.10: one line after every export that says which path was used and what went wrong (Tar's iPhone export had no sound + frozen frames and nothing said why)
+function exportDiagText() {
+  const d = window.EXD || {}, w = [];
+  if (d.audioFail && d.audioFail.length) w.push('⚠ ไม่มีเสียงของ: ' + d.audioFail.join(', ') + ' (เครื่องนี้ถอดเสียงไฟล์ใหญ่ไม่ได้)');
+  if (d.path === 'fast' && !d.aChunks && (D.items || []).some(i => (i.type === 'video' || i.type === 'audio') && !i.muted && !i.hidden)) w.push('⚠ ตัวเข้ารหัสเสียงไม่ได้ส่งเสียงออกมาเลย');
+  if (d.stale > 0) w.push('⚠ ภาพค้าง ' + d.stale + '/' + d.frames + ' เฟรม (คลิปไม่ส่งภาพทันตอนกรอ)');
+  return '[' + (d.path || '?') + ' · ' + (d.ua || '') + (d.aDesc != null ? ' · aac-desc ' + d.aDesc + 'B' : '') + ']' + (w.length ? ' ' + w.join(' ') : '');
 }

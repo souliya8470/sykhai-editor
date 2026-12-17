@@ -126,7 +126,16 @@ async function init() {
   $('#setCancel').onclick = () => $('#dlgSettings').close();
   $('#setSave').onclick = () => { saveKeys({ claude: $('#keyClaude').value.trim(), gemini: $('#keyGemini').value.trim() }); localStorage.setItem('sk_cap', String(parseFloat($('#capUsd').value) || 50)); localStorage.setItem('sk_style', $('#styleGuide').value); localStorage.setItem('sk_gloss', $('#glossTxt').value); localStorage.setItem('sk_safe', JSON.stringify({ mode: $('#safeMode').value, top: $('#safeTop').value, bottom: $('#safeBot').value, side: $('#safeSide').value })); safeGuide(); localStorage.setItem('sk_srv', JSON.stringify({ url: $('#srvUrl').value.trim(), token: $('#srvToken').value.trim() })); localStorage.setItem('sk_pull', $('#srvPullMode').value); srvPing().then(ok => ok && srvLoadSizes()); updateCostBadge(); $('#dlgSettings').close(); toast('บันทึกการตั้งค่าแล้ว'); };
   // export
-  $('#btnExport').onclick = () => { $('#expBar').style.width = '0'; $('#expMsg').textContent = ''; $('#expGo').disabled = false; $('#expCoverRow').style.display = D.cover ? '' : 'none'; $('#dlgExport').showModal(); };
+  $('#btnExport').onclick = () => {
+    $('#expBar').style.width = '0'; $('#expMsg').textContent = ''; $('#expGo').disabled = false; $('#expCoverRow').style.display = D.cover ? '' : 'none';
+    // v2.10: on iPhone/iPad the phone's own export tends to lose the sound and freeze frames (the phone cannot decode big clips) -> offer the shop server, which exports with full desktop codecs
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    let hint = $('#expIosHint');
+    if (!hint) { hint = document.createElement('div'); hint.id = 'expIosHint'; hint.style.cssText = 'margin:8px 0;padding:8px;border:1px solid var(--ln);border-radius:8px;font-size:12px'; $('#expMsg').parentNode.insertBefore(hint, $('#expMsg')); }
+    if (ios && typeof srvOn === 'function' && srvOn()) { hint.innerHTML = '📱 บน iPhone การส่งออกเองมักไม่มีเสียง/ภาพกระตุก — แนะนำให้เซิร์ฟเวอร์ร้านส่งออกแทน (ได้ไฟล์เต็มคุณภาพ เปิดโหลดได้จากปุ่ม “เปิดไฟล์”)<br><button id="expSrv" class="primary" style="margin-top:6px">☁ ให้เซิร์ฟเวอร์ส่งออก</button>'; hint.hidden = false; $('#expSrv').onclick = () => { $('#dlgExport').close(); if (typeof approveOpen === 'function') approveOpen(); }; }
+    else hint.hidden = true;
+    $('#dlgExport').showModal();
+  };
   $('#expCancel').onclick = () => { if (EXP.running) EXP.cancel = true; $('#dlgExport').close(); };
   $('#expGo').onclick = async () => { $('#expGo').disabled = true; await runExport(); $('#expGo').disabled = false; };
   $('#aiClose').onclick = () => $('#dlgAi').close();

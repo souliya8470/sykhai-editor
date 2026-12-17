@@ -2,9 +2,10 @@
 // ============================================================
 //  Sykhai Editor — core: state, helpers, undo, factories
 // ============================================================
-// APP_VERSION  : 2.09
-// APP_VERSION_PREV : 2.08
-// APP_VERSION_PREV_OLDER : 2.07
+// APP_VERSION  : 2.10
+// APP_VERSION_PREV : 2.09
+// APP_VERSION_PREV_OLDER : 2.08
+// 2.10 : EXPORT on iPhone (Tar 2026-12-17: 'export from the phone has no sound and the picture freezes'). Found by reading the export code, NOT yet reproduced on a real iPhone: (a) the fast export decodes each clip's whole file for its sound (fxBuffer) — fails on phones for big clips and the clip then goes in silent without any message; (b) Safari's AAC AudioEncoder has known WebKit bugs (302253 wrong decoder description, 328491 first 1024 samples silent); (c) video elements on iOS often do not deliver the sought frame in time -> stale frames. Now: every export ends with a diagnostic line (path fast/realtime, device, aac-desc size, clips whose sound could not be decoded, stale frames) shown in the dialog; and on iPhone/iPad the export dialog offers '☁ ให้เซิร์ฟเวอร์ส่งออก' (the shop server exports with desktop codecs, file opens from the Approve dialog).
 // 2.09 : AI on phones (Tar 2026-12-17, iPhone: 'create captions' -> error 'this clip has no audio or its audio is not analysed yet'). Cause: the audio analysis decodes the WHOLE video file in memory, which fails/never finishes on iPhone for big clips, and the AI buttons then gave up. Now: analyzeAudio keeps its running promise and remembers why it failed (m.audioErr); every AI button first calls ensurePcm(m) = wait for the running analysis, retry once, then play the clip once silently and record its sound in real time (captureAudioRT, 16 kHz). The error text now shows the real reason in [brackets].
 // 2.08 : PHONE fixes (Tar 2026-12-17, iPhone video: 'screen is not full, the export button is cut off, import from the phone does not work'). Header on phones: 🥦 / ✅ / ⬇ are icon-only 40px buttons and the language select has a real width, so everything fits (export was at x=371..480 on a 390px screen); header also scrolls sideways as a safety. Import: the hidden file input is now visually hidden (not display:none) and accepts video/*,image/*,audio/* only; picking files now shows a toast ('importing N files' / 'no file chosen' / error) so a silent failure cannot happen.
 // 2.07 : LOGIN with the Marketing Studio account (Tar 2026-12-10: 'log in with one account and every device is linked, like CapCut'). New login box (name + password = the Marketing Studio account, RPC ms_login) + Settings -> account box. Edge function editor-api checks the session and the owner's allow-list (tables editor_access, editor_config) and gives the device the shop-server address + password and the AI keys, fetched again at every start, so a new server address (e.g. a Cloudflare Tunnel) or key reaches every device by itself. Owner-only panel: choose which accounts may use the editor, set server address / password / keys. A not-allowed account loses the server password + keys on its device. Old ways (typed server password, #sk= link, v2.06 keys-on-server) still work. The hidden Chrome of the server export (JOBMODE) never asks for a login.
@@ -115,7 +116,7 @@
 // 1.02 : imported media persisted in IndexedDB (survives reload/new version), missing-file labels
 // 1.01 : animated hover previews for transitions/effects, drag transitions/effects onto timeline junctions/clips, junction (+) markers
 // 1.00 : first full build (timeline, transitions, effects, text, audio, AI hooks, export)
-const APP_VERSION = '2.09';
+const APP_VERSION = '2.10';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];

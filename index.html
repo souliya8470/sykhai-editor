@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="th"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sykhai Editor v2.09</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2.09"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2.09"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2.09">
+<title>Sykhai Editor v2.10</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2.10"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2.10"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2.10">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Yellowtail&family=Prompt:wght@400;600;700;800;900&family=Noto+Sans+Lao:wght@400;600;700;800&family=Noto+Sans+Thai:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -2342,9 +2342,10 @@ I18N_ROWS.push(
 // ============================================================
 //  Sykhai Editor — core: state, helpers, undo, factories
 // ============================================================
-// APP_VERSION  : 2.09
-// APP_VERSION_PREV : 2.08
-// APP_VERSION_PREV_OLDER : 2.07
+// APP_VERSION  : 2.10
+// APP_VERSION_PREV : 2.09
+// APP_VERSION_PREV_OLDER : 2.08
+// 2.10 : EXPORT on iPhone (Tar 2026-12-17: 'export from the phone has no sound and the picture freezes'). Found by reading the export code, NOT yet reproduced on a real iPhone: (a) the fast export decodes each clip's whole file for its sound (fxBuffer) — fails on phones for big clips and the clip then goes in silent without any message; (b) Safari's AAC AudioEncoder has known WebKit bugs (302253 wrong decoder description, 328491 first 1024 samples silent); (c) video elements on iOS often do not deliver the sought frame in time -> stale frames. Now: every export ends with a diagnostic line (path fast/realtime, device, aac-desc size, clips whose sound could not be decoded, stale frames) shown in the dialog; and on iPhone/iPad the export dialog offers '☁ ให้เซิร์ฟเวอร์ส่งออก' (the shop server exports with desktop codecs, file opens from the Approve dialog).
 // 2.09 : AI on phones (Tar 2026-12-17, iPhone: 'create captions' -> error 'this clip has no audio or its audio is not analysed yet'). Cause: the audio analysis decodes the WHOLE video file in memory, which fails/never finishes on iPhone for big clips, and the AI buttons then gave up. Now: analyzeAudio keeps its running promise and remembers why it failed (m.audioErr); every AI button first calls ensurePcm(m) = wait for the running analysis, retry once, then play the clip once silently and record its sound in real time (captureAudioRT, 16 kHz). The error text now shows the real reason in [brackets].
 // 2.08 : PHONE fixes (Tar 2026-12-17, iPhone video: 'screen is not full, the export button is cut off, import from the phone does not work'). Header on phones: 🥦 / ✅ / ⬇ are icon-only 40px buttons and the language select has a real width, so everything fits (export was at x=371..480 on a 390px screen); header also scrolls sideways as a safety. Import: the hidden file input is now visually hidden (not display:none) and accepts video/*,image/*,audio/* only; picking files now shows a toast ('importing N files' / 'no file chosen' / error) so a silent failure cannot happen.
 // 2.07 : LOGIN with the Marketing Studio account (Tar 2026-12-10: 'log in with one account and every device is linked, like CapCut'). New login box (name + password = the Marketing Studio account, RPC ms_login) + Settings -> account box. Edge function editor-api checks the session and the owner's allow-list (tables editor_access, editor_config) and gives the device the shop-server address + password and the AI keys, fetched again at every start, so a new server address (e.g. a Cloudflare Tunnel) or key reaches every device by itself. Owner-only panel: choose which accounts may use the editor, set server address / password / keys. A not-allowed account loses the server password + keys on its device. Old ways (typed server password, #sk= link, v2.06 keys-on-server) still work. The hidden Chrome of the server export (JOBMODE) never asks for a login.
@@ -2455,7 +2456,7 @@ I18N_ROWS.push(
 // 1.02 : imported media persisted in IndexedDB (survives reload/new version), missing-file labels
 // 1.01 : animated hover previews for transitions/effects, drag transitions/effects onto timeline junctions/clips, junction (+) markers
 // 1.00 : first full build (timeline, transitions, effects, text, audio, AI hooks, export)
-const APP_VERSION = '2.09';
+const APP_VERSION = '2.10';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -8031,14 +8032,14 @@ async function runExport(opts) {
 }
 // shared tail of both export paths: name the file, download it, cover picture, copy to the shop server
 async function exportDeliver(blob, o) {
-  const { ext, mime, W, H, total, opts, msg, bar } = o;
+  const { ext, mime, W, H, total, opts, msg, bar } = o; if (!o.diag && typeof exportDiagText === 'function') { try { window.EXD = Object.assign(window.EXD || {}, { path: 'realtime' }); o.diag = exportDiagText(); } catch (e) { } }
   EXP.last = { size: blob.size, mime, ext, w: W, h: H, dur: total, fast: !!o.fast };
   // v1.61: VELARIS jobs are exported as vl-<jobId>_v001, v002 ... (one number per export, never overwrites an older round); other projects keep their own name
   let outBase = (D.name || 'video'); if (!opts.noDownload && D.vl) { D.vlRound = (D.vlRound || 0) + 1; outBase = 'vl-' + D.vl + '_v' + String(D.vlRound).padStart(3, '0'); emit('doc', 'vlround'); }
   if (!opts.noDownload) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = outBase + '.' + ext; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); }, 2000);
   }
-  if (bar) bar.style.width = '100%'; if (msg) msg.textContent = `เสร็จแล้ว ✔ (${(blob.size / 1048576).toFixed(1)} MB, .${ext})` + (ext === 'webm' ? ' — เบราว์เซอร์ไม่รองรับ mp4 จึงได้ .webm' : '');
+  if (bar) bar.style.width = '100%'; if (msg) msg.textContent = `เสร็จแล้ว ✔ (${(blob.size / 1048576).toFixed(1)} MB, .${ext})` + (ext === 'webm' ? ' — เบราว์เซอร์ไม่รองรับ mp4 จึงได้ .webm' : '') + (o.diag ? ' ' + o.diag : '');
   if (!opts.noDownload && D.cover && typeof coverDownload === 'function') setTimeout(() => { coverDownload(true).catch(() => { }); }, 1800);
   EXP.blob = blob; if (!opts.noDownload && typeof srvPushOut === 'function') srvPushOut(blob, outBase.replace(/[\\/:*?"<>|]/g, '_') + '.' + ext);
   return blob;
@@ -8088,7 +8089,7 @@ async function fxBuffer(m, cache) {
     if (m.file && m.file.size > 1.2e9) throw new Error('too big');
     const ab = m.file ? await m.file.arrayBuffer() : await (await fetch(m.purl || m.url)).arrayBuffer();
     buf = await new OfflineAudioContext(2, 1, FXP.rate).decodeAudioData(ab);
-  } catch (e) { console.warn('fx audio decode', m.name, e); }
+  } catch (e) { console.warn('fx audio decode', m.name, e); (window.EXD = window.EXD || {}).audioFail = (EXD.audioFail || []).concat([m.name + ' [' + String(e && e.message || e).slice(0, 60) + ']']); }
   cache.set(m.id, buf); return buf;
 }
 
@@ -8178,7 +8179,8 @@ async function fxSeekAll(t) {
 async function runExportFast(opts) {
   try { if (localStorage.getItem('sk_fastexp') === '0') return undefined; } catch (e) { }
   const W = fxEven(opts.w || D.w || 1080), H = fxEven(opts.h || D.h || 1920), FPS = 30, bps = parseInt(opts.bps || ($('#expQ') || {}).value) || 8e6;
-  const sup = await fxSupport(W, H, bps); if (!sup) return undefined;
+  window.EXD = { path: 'fast', ua: (navigator.userAgent.match(/(iPhone|iPad|Android|Macintosh|Windows)/) || ['?'])[0] };
+  const sup = await fxSupport(W, H, bps); if (!sup) { EXD.path = 'realtime (no WebCodecs AAC/H.264 here)'; return undefined; }
   if (fxNeedsRealtime()) return undefined;
   if (EXP.running) return null;
   const bar = $('#expBar'), msg = $('#expMsg'); const say = s => { if (msg) msg.textContent = s; };
@@ -8203,7 +8205,7 @@ async function runExportFast(opts) {
     let encErr = null;
     venc = new VideoEncoder({ output: (c, meta) => muxer.addVideoChunk(c, meta), error: e => { encErr = e; } });
     venc.configure({ codec: sup.vc, width: W, height: H, bitrate: bps, framerate: FPS, bitrateMode: 'variable', latencyMode: 'quality' });
-    aenc = new AudioEncoder({ output: (c, meta) => muxer.addAudioChunk(c, meta), error: e => { encErr = e; } });
+    aenc = new AudioEncoder({ output: (c, meta) => { if (EXD.aDesc == null && meta && meta.decoderConfig) EXD.aDesc = meta.decoderConfig.description ? (meta.decoderConfig.description.byteLength || meta.decoderConfig.description.length || 0) : 0; EXD.aChunks = (EXD.aChunks || 0) + 1; muxer.addAudioChunk(c, meta); }, error: e => { encErr = e; } });
     aenc.configure({ codec: sup.ac, sampleRate: FXP.rate, numberOfChannels: 2, bitrate: 192000 });
     say('กำลังเข้ารหัสเสียง…'); await fxEncodeAudio(abuf, aenc); abuf = null; if (encErr) throw encErr;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d', { alpha: false });
@@ -8225,6 +8227,7 @@ async function runExportFast(opts) {
         await fxYield();
       }
     }
+    EXD.stale = stale; EXD.frames = nFr;
     if (stale > nFr * 0.03) toast('⚠ บางช่วงของวิดีโออาจภาพค้าง (' + stale + ' เฟรม) — ถ้าเป็น ให้ส่งออกใหม่โดยเปิดแท็บ Editor ไว้ข้างหน้า', 9000);
     say('กำลังปิดไฟล์…'); await venc.flush(); if (encErr) throw encErr; muxer.finalize();
     blob = new Blob([target.buffer], { type: 'video/mp4' });
@@ -8236,7 +8239,16 @@ async function runExportFast(opts) {
     console.warn('fast export failed → real-time', failed); toast('ส่งออกแบบเร็วไม่สำเร็จ (' + (failed.message || failed) + ') — ใช้แบบเรียลไทม์แทน', 5000);
     return undefined;
   }
-  return exportDeliver(blob, { ext: 'mp4', mime: 'video/mp4', W, H, total, opts, msg, bar, fast: true });
+  return exportDeliver(blob, { ext: 'mp4', mime: 'video/mp4', W, H, total, opts, msg, bar, fast: true, diag: exportDiagText() });
+}
+
+// v2.10: one line after every export that says which path was used and what went wrong (Tar's iPhone export had no sound + frozen frames and nothing said why)
+function exportDiagText() {
+  const d = window.EXD || {}, w = [];
+  if (d.audioFail && d.audioFail.length) w.push('⚠ ไม่มีเสียงของ: ' + d.audioFail.join(', ') + ' (เครื่องนี้ถอดเสียงไฟล์ใหญ่ไม่ได้)');
+  if (d.path === 'fast' && !d.aChunks && (D.items || []).some(i => (i.type === 'video' || i.type === 'audio') && !i.muted && !i.hidden)) w.push('⚠ ตัวเข้ารหัสเสียงไม่ได้ส่งเสียงออกมาเลย');
+  if (d.stale > 0) w.push('⚠ ภาพค้าง ' + d.stale + '/' + d.frames + ' เฟรม (คลิปไม่ส่งภาพทันตอนกรอ)');
+  return '[' + (d.path || '?') + ' · ' + (d.ua || '') + (d.aDesc != null ? ' · aac-desc ' + d.aDesc + 'B' : '') + ']' + (w.length ? ' ' + w.join(' ') : '');
 }
 
 // ---- 58-fonts.js ----
@@ -10902,7 +10914,16 @@ async function init() {
   $('#setCancel').onclick = () => $('#dlgSettings').close();
   $('#setSave').onclick = () => { saveKeys({ claude: $('#keyClaude').value.trim(), gemini: $('#keyGemini').value.trim() }); localStorage.setItem('sk_cap', String(parseFloat($('#capUsd').value) || 50)); localStorage.setItem('sk_style', $('#styleGuide').value); localStorage.setItem('sk_gloss', $('#glossTxt').value); localStorage.setItem('sk_safe', JSON.stringify({ mode: $('#safeMode').value, top: $('#safeTop').value, bottom: $('#safeBot').value, side: $('#safeSide').value })); safeGuide(); localStorage.setItem('sk_srv', JSON.stringify({ url: $('#srvUrl').value.trim(), token: $('#srvToken').value.trim() })); localStorage.setItem('sk_pull', $('#srvPullMode').value); srvPing().then(ok => ok && srvLoadSizes()); updateCostBadge(); $('#dlgSettings').close(); toast('บันทึกการตั้งค่าแล้ว'); };
   // export
-  $('#btnExport').onclick = () => { $('#expBar').style.width = '0'; $('#expMsg').textContent = ''; $('#expGo').disabled = false; $('#expCoverRow').style.display = D.cover ? '' : 'none'; $('#dlgExport').showModal(); };
+  $('#btnExport').onclick = () => {
+    $('#expBar').style.width = '0'; $('#expMsg').textContent = ''; $('#expGo').disabled = false; $('#expCoverRow').style.display = D.cover ? '' : 'none';
+    // v2.10: on iPhone/iPad the phone's own export tends to lose the sound and freeze frames (the phone cannot decode big clips) -> offer the shop server, which exports with full desktop codecs
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    let hint = $('#expIosHint');
+    if (!hint) { hint = document.createElement('div'); hint.id = 'expIosHint'; hint.style.cssText = 'margin:8px 0;padding:8px;border:1px solid var(--ln);border-radius:8px;font-size:12px'; $('#expMsg').parentNode.insertBefore(hint, $('#expMsg')); }
+    if (ios && typeof srvOn === 'function' && srvOn()) { hint.innerHTML = '📱 บน iPhone การส่งออกเองมักไม่มีเสียง/ภาพกระตุก — แนะนำให้เซิร์ฟเวอร์ร้านส่งออกแทน (ได้ไฟล์เต็มคุณภาพ เปิดโหลดได้จากปุ่ม “เปิดไฟล์”)<br><button id="expSrv" class="primary" style="margin-top:6px">☁ ให้เซิร์ฟเวอร์ส่งออก</button>'; hint.hidden = false; $('#expSrv').onclick = () => { $('#dlgExport').close(); if (typeof approveOpen === 'function') approveOpen(); }; }
+    else hint.hidden = true;
+    $('#dlgExport').showModal();
+  };
   $('#expCancel').onclick = () => { if (EXP.running) EXP.cancel = true; $('#dlgExport').close(); };
   $('#expGo').onclick = async () => { $('#expGo').disabled = true; await runExport(); $('#expGo').disabled = false; };
   $('#aiClose').onclick = () => $('#dlgAi').close();
